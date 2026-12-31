@@ -39,7 +39,7 @@ namespace VideoAudioMerger
         public MainWindow()
         {
             InitializeComponent();
-            var icon = BitmapDecoder.Create(new Uri("pack://application:,,,/AppIcon.ico"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            var icon = BitmapDecoder.Create(new Uri("pack://application:,,,/VideoAudioMerger;component/AppIcon.ico"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             Logo.Source = icon.Frames.OrderBy(frame => Math.Abs(frame.PixelWidth-64)).First();
             timer.Tick += (_, __) => {
                 if (Sample != null)

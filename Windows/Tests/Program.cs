@@ -120,7 +120,8 @@ namespace VideoAudioMerger
             else Console.WriteLine("Continuous player unavailable on this runner. " + window.Status.Text);
             window.Offset.Value = 0.2;
             await window.ClipAsync();
-            Expect(window.Sample != null && window.Sample.HasAudio, "FFmpeg clip loads PCM audio");
+            if (window.Sample == null) throw new Exception("Short preview failed. " + window.Status.Text);
+            Expect(window.Sample.HasAudio, "FFmpeg clip loads PCM audio");
             await Task.Delay(600);
             Expect(window.LastFrame > 0 && window.Poster.Source != null, "FFmpeg clip displays advancing decoded frames");
             Capture(window, shots, "Playing");
