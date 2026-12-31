@@ -117,7 +117,15 @@ namespace VideoAudioMerger
                 Console.WriteLine("Playback clock advanced on this runner");
                 window.Play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }
-            else Console.WriteLine("Playback not confirmed on this runner. Verify on a desktop with media features.");
+            else Console.WriteLine("Continuous player unavailable on this runner. " + window.Status.Text);
+            window.Offset.Value = 0.2;
+            await window.ClipAsync();
+            Expect(window.Sample != null && window.Sample.HasAudio, "FFmpeg clip loads PCM audio");
+            await Task.Delay(600);
+            Expect(window.LastFrame > 0 && window.Poster.Source != null, "FFmpeg clip displays advancing decoded frames");
+            Capture(window, shots, "Playing");
+            window.ShortPlay.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Expect(window.Sample == null, "pause and clean clip");
             window.Offset.Value = -0.2;
             string export = Path.Combine(folder, "Sunset.mp4");
             await window.ExportAsync(export);

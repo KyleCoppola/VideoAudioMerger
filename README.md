@@ -11,7 +11,7 @@ Combine the first video track of one file with the first audio track of another.
 | Apple Silicon · macOS 14 or later | VideoAudioMerger-1.0.0-macOS-arm64-adhoc.zip | Extract the app. This preview is ad hoc signed without Developer ID or notarization. Gatekeeper can block downloaded copies. |
 | Windows x64 · Windows 10 or 11 with .NET Framework 4.8 or later | VideoAudioMerger-1.0.0-Windows-x64.zip | Extract the entire ZIP to a local folder and open VideoAudioMerger.exe. The preview is unsigned. Windows may warn about an unknown publisher. |
 
-Keep system protections enabled. Verify the ZIP against SHA256SUMS before opening it. You can inspect the source and build locally. Windows playback needs Windows media features. Use a full FFmpeg build with libx264, AAC and the waveform and tile filters for preview.
+Keep system protections enabled. Verify the ZIP against SHA256SUMS before opening it. You can inspect the source and build locally. Continuous playback on Windows uses Windows media features. The **Preview 10 s** button plays a short section from the cursor through FFmpeg even without Windows video codecs. It uses a 15 fps picture to check approximate sync. Export still copies the original streams. Use a full FFmpeg build with libx264, AAC and the waveform and tile filters for preview.
 
 ## Get started
 

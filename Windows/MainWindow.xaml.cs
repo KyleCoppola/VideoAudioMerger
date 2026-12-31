@@ -25,7 +25,9 @@ namespace VideoAudioMerger
         internal Media Engine;
         internal Preview Session;
         private CancellationTokenSource current;
-        private bool exporting, closing, playing, playbackError;
+        private bool exporting, closing, playing, playbackError, preparingClip;
+        internal Clip Sample;
+        internal int LastFrame = -1;
         private double position, dragStart, initialDelay, dragSpan;
         private bool dragging;
         private ClockGroup clock;
@@ -37,7 +39,23 @@ namespace VideoAudioMerger
         public MainWindow()
         {
             InitializeComponent();
+            var icon = BitmapDecoder.Create(new Uri("pack://application:,,,/AppIcon.ico"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            Logo.Source = icon.Frames.OrderBy(frame => Math.Abs(frame.PixelWidth-64)).First();
             timer.Tick += (_, __) => {
+                if (Sample != null)
+                {
+                    position = Sample.Position;
+                    UpdateCursor();
+                    int index = Sample.FrameIndex;
+                    if (index != LastFrame)
+                    {
+                        LastFrame = index;
+                        string frame = Sample.Frame(index);
+                        Poster.Source = frame == null ? null : ImageFromFile(frame);
+                    }
+                    if (Sample.Finished) Pause();
+                    return;
+                }
                 if (clock == null || !playing) return;
                 position = clock.CurrentTime?.TotalSeconds ?? position;
                 UpdateCursor();
@@ -79,9 +97,10 @@ namespace VideoAudioMerger
             ChangeTool.IsEnabled = ToolButton.IsEnabled = Cards.IsEnabled = idle;
             Swap.IsEnabled = idle && (VideoFile != null || AudioFile != null);
             Play.IsEnabled = idle && Session != null && !playbackError;
+            ShortPlay.IsEnabled = idle && Session != null;
             SyncPanel.IsEnabled = idle && Session != null;
             Save.IsEnabled = !idle || (Ready && HasOverlap);
-            Save.Content = idle ? "Export MP4…" : exporting ? "Cancel export" : "Skip preview";
+            Save.Content = idle ? "Export MP4…" : exporting ? "Cancel export" : preparingClip ? "Cancel preview" : "Skip preview";
             Reveal.Visibility = ShowIf(Result != null && idle);
             LayoutTracks();
         }
@@ -190,6 +209,7 @@ namespace VideoAudioMerger
             current.Dispose();
             current = null;
             exporting = false;
+            preparingClip = false;
             Refresh();
             if (closing) Close();
         }
@@ -321,6 +341,7 @@ namespace VideoAudioMerger
         {
             if (Session == null || Timeline.ActualWidth == 0) return;
             var point = e.GetPosition(Tracks);
+            if (Sample != null) Pause();
             if (point.Y < 62)
             {
                 position = Session.Span(Offset.Value) * point.X / Timeline.ActualWidth;
@@ -352,6 +373,12 @@ namespace VideoAudioMerger
         private void Pause()
         {
             timer.Stop();
+            if (Sample != null)
+            {
+                Sample.Dispose();
+                Sample = null;
+                ShortPlay.Content = "Preview 10 s";
+            }
             clock?.Controller.Pause();
             playing = false;
             Play.Content = "Play";
@@ -361,15 +388,17 @@ namespace VideoAudioMerger
         {
             Pause();
             if (clock == null) return;
-            clock.Controller.Remove();
+            var previous = clock;
+            clock = null;
+            previous.Controller.Remove();
             Movie.Clock = null;
             Sound.Clock = null;
-            clock = null;
             Poster.Visibility = Visibility.Visible;
         }
 
         private void FailedPlayback(object sender, ExceptionRoutedEventArgs e)
         {
+            e.Handled = true;
             if (clock != null) PlaybackUnavailable();
         }
 
@@ -378,11 +407,46 @@ namespace VideoAudioMerger
             StopClock();
             playbackError = true;
             Play.IsEnabled = false;
-            Notice("Windows media playback is unavailable. You can still adjust timing and export.", true);
+            Notice("Continuous playback unavailable. Use Preview 10 s to check timing with FFmpeg.", true);
+        }
+
+        private void PreviewClip(object sender, RoutedEventArgs e)
+        {
+            if (Sample != null) Pause();
+            else _ = ClipAsync();
+        }
+
+        internal async Task ClipAsync()
+        {
+            if (current != null || Session == null) return;
+            StopClock();
+            double delay = Offset.Value;
+            if (position >= Session.Span(delay) - 0.04) position = 0;
+            double from = position;
+            current = new CancellationTokenSource();
+            var token = current.Token;
+            preparingClip = true;
+            Notice("Preparing a short sync preview…");
+            Refresh();
+            try
+            {
+                Sample = await Task.Run(() => new Clip(Engine, Session, delay, from, token));
+                token.ThrowIfCancellationRequested();
+                LastFrame = int.MinValue;
+                Poster.Visibility = Visibility.Visible;
+                Sample.StartPlayback(Sound.IsMuted);
+                ShortPlay.Content = "Pause";
+                timer.Start();
+                Notice("Previewing up to 10 seconds from the cursor.");
+            }
+            catch (OperationCanceledException) { Pause(); Notice("Preview canceled."); }
+            catch (Exception error) { Pause(); Notice(error.Message, true); }
+            finally { EndTask(); }
         }
 
         private void TogglePlay(object sender, RoutedEventArgs e)
         {
+            if (Sample != null) { Pause(); return; }
             if (!Play.IsEnabled || Session == null) return;
             if (playing) { Pause(); return; }
             try
@@ -436,7 +500,7 @@ namespace VideoAudioMerger
             MessageBox.Show(this,
                 "1. Install FFmpeg separately. Select a trusted ffmpeg.exe each session. See ffmpeg.org/download.html.\n\n" +
                 "2. Choose or drop a video and an audio file. MP4, M4A, MOV, M4V, AAC, self-contained M4S, MKV and WebM are supported inputs.\n\n" +
-                "3. Click the filmstrip to seek. Drag the waveform to shift audio. Positive delays audio. Negative delays video. Arrow keys nudge one frame. Use Play to preview. Playback requires Windows media components and an FFmpeg build with libx264 and AAC.\n\n" +
+                "3. Click the filmstrip to seek. Drag the waveform to shift audio. Positive delays audio. Negative delays video. Arrow keys nudge one frame. Play uses Windows media components. Preview 10 s uses FFmpeg to check a short section without Windows video codecs. Install a build with libx264 and AAC.\n\n" +
                 "4. Ctrl+Enter exports to a new MP4. Tracks must support stream copy. Export stops at the shorter track. Review the result before sharing.\n\n" +
                 "Preview uses temporary disk space. Skip Preview keeps original timing. Cancel stops export. A forced exit can leave temporary files. Keep the originals. No telemetry.\n\n" +
                 "MIT · Video Audio Merger contributors. FFmpeg has separate terms. See LICENSE and EXTERNAL-TOOLS.md.",
