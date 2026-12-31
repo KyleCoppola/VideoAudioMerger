@@ -112,15 +112,15 @@ namespace VideoAudioMerger
             window.Sound.IsMuted = true;
             window.Play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(1100);
-            if (window.Movie.Clock != null && window.Movie.Clock.CurrentTime?.TotalSeconds > 0.1 && window.Play.IsEnabled)
-            {
-                Console.WriteLine("Playback clock advanced on this runner");
+            Console.WriteLine("Native media report: video=" + window.HasNativeVideo + ", audio=" + window.HasNativeAudio +
+                ", position=" + window.PositionText.Text + ", control=" + window.Play.Content);
+            if (window.HasNativeVideo && window.HasNativeAudio && window.Play.Content.ToString() == "Pause")
                 window.Play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            }
-            else Console.WriteLine("Continuous player unavailable on this runner. " + window.Status.Text);
+            else Console.WriteLine("Continuous playback not confirmed in this environment.");
             window.Offset.Value = 0.2;
             await window.ClipAsync();
             if (window.Sample == null) throw new Exception("Short preview failed. " + window.Status.Text);
+            Expect(!window.Play.IsEnabled, "clip prevents simultaneous continuous playback");
             Expect(window.Sample.HasAudio, "FFmpeg clip loads PCM audio");
             await Task.Delay(600);
             Expect(window.LastFrame > 0 && window.Poster.Source != null, "FFmpeg clip displays advancing decoded frames");

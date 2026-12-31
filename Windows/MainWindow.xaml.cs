@@ -51,7 +51,13 @@ namespace VideoAudioMerger
                     {
                         LastFrame = index;
                         string frame = Sample.Frame(index);
-                        Poster.Source = frame == null ? null : ImageFromFile(frame);
+                        try { Poster.Source = frame == null ? null : ImageFromFile(frame); }
+                        catch (Exception error)
+                        {
+                            Pause();
+                            Notice("Preview stopped. " + error.Message, true);
+                            return;
+                        }
                     }
                     if (Sample.Finished) Pause();
                     return;
@@ -60,6 +66,8 @@ namespace VideoAudioMerger
                 position = clock.CurrentTime?.TotalSeconds ?? position;
                 UpdateCursor();
                 if (clock.CurrentState != ClockState.Active) Pause();
+                else if (position > Math.Max(0, -Offset.Value) + 1.8 && position < Math.Max(0, -Offset.Value) + Session.VideoDuration && !HasNativeVideo)
+                    PlaybackUnavailable();
             };
             Refresh();
         }
@@ -96,7 +104,7 @@ namespace VideoAudioMerger
             }
             ChangeTool.IsEnabled = ToolButton.IsEnabled = Cards.IsEnabled = idle;
             Swap.IsEnabled = idle && (VideoFile != null || AudioFile != null);
-            Play.IsEnabled = idle && Session != null && !playbackError;
+            Play.IsEnabled = idle && Session != null && !playbackError && Sample == null;
             ShortPlay.IsEnabled = idle && Session != null;
             SyncPanel.IsEnabled = idle && Session != null;
             Save.IsEnabled = !idle || (Ready && HasOverlap);
@@ -378,6 +386,8 @@ namespace VideoAudioMerger
                 Sample.Dispose();
                 Sample = null;
                 ShortPlay.Content = "Preview 10 s";
+                Play.IsEnabled = current == null && Session != null && !playbackError;
+                Notice("Short preview stopped. Use the filmstrip to seek.");
             }
             clock?.Controller.Pause();
             playing = false;
@@ -401,6 +411,9 @@ namespace VideoAudioMerger
             e.Handled = true;
             if (clock != null) PlaybackUnavailable();
         }
+
+        internal bool HasNativeVideo => Movie.NaturalVideoWidth > 0 && Movie.HasVideo;
+        internal bool HasNativeAudio => Sound.HasAudio;
 
         private void PlaybackUnavailable()
         {
@@ -435,7 +448,7 @@ namespace VideoAudioMerger
                 LastFrame = int.MinValue;
                 Poster.Visibility = Visibility.Visible;
                 Sample.StartPlayback(Sound.IsMuted);
-                ShortPlay.Content = "Pause";
+                ShortPlay.Content = "Pause clip";
                 timer.Start();
                 Notice("Previewing up to 10 seconds from the cursor.");
             }
